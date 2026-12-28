@@ -1,3 +1,4 @@
+import { deadline } from '../../../lib/deadlines';
 // pages/api/admin/bulk-import.js
 //
 // POST { csv: "title,company,apply_url,..." }  → upsert all rows by slug.
@@ -23,12 +24,13 @@ import { getSupabaseAdmin } from '../../../lib/supabase';
 // DB stores categories as short codes. Accept many spellings → map to code.
 // Anything not matched falls through to 'IT' (the safe default).
 const CATEGORY_ALIASES = {
+  'government': 'GOVT', 'government jobs':'GOVT', 'walk-in':'WALKIN', 'walk in':'WALKIN',
   'it': 'IT', 'it jobs': 'IT', 'information technology': 'IT', 'software': 'IT', 'tech': 'IT',
   'bpo': 'BPO', 'bpo jobs': 'BPO', 'voice': 'BPO', 'customer support': 'BPO', 'kpo': 'BPO',
   'bfsi': 'BFSI', 'bfsi jobs': 'BFSI', 'banking': 'BFSI', 'finance': 'BFSI', 'banking and finance': 'BFSI', 'banking & finance': 'BFSI', 'banking & finance jobs': 'BFSI',
   'core': 'CORE', 'core jobs': 'CORE', 'core engineering': 'CORE', 'mechanical': 'CORE', 'civil': 'CORE', 'electrical': 'CORE',
 };
-const VALID_CATEGORIES = new Set(['IT', 'BPO', 'BFSI', 'CORE']);
+const VALID_CATEGORIES = new Set(['IT', 'BPO', 'BFSI', 'CORE', 'GOVT', 'WALKIN']);
 
 // Common job_type variants → canonical label (matches the dropdown in the form).
 const JOB_TYPE_ALIASES = {
@@ -257,9 +259,4 @@ function isTrue(v) {
 }
 
 // Accepts "2026-05-31", "May 31, 2026", ISO datetimes, etc.
-function parseDateOrNull(v) {
-  if (!v) return null;
-  const d = new Date(v);
-  if (Number.isNaN(d.getTime())) return null;
-  return d.toISOString();
-}
+function parseDateOrNull(v) { return deadline(v); }

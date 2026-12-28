@@ -1,3 +1,4 @@
+import { statusOf } from '../../lib/deadlines';
 // pages/admin/index.js — Password-protected Admin Panel
 // All auth and DB mutations go through /api/admin/* routes.
 // No secrets are bundled into the client JS.
@@ -40,6 +41,7 @@ export default function AdminPage() {
   //  - adminSearchInput: what the user is typing (controlled input)
   //  - adminSearchQuery: the committed query that actually filters the table
   // The input does NOT filter live — user hits Enter or clicks Search.
+  const [stage,setStage] = React.useState('All');
   const [adminSearchInput, setAdminSearchInput] = React.useState('');
   const [adminSearchQuery, setAdminSearchQuery] = React.useState('');
 
@@ -249,15 +251,16 @@ export default function AdminPage() {
   // Client-side filter — title / company / location (case-insensitive)
   const visibleJobs = React.useMemo(() => {
     const q = adminSearchQuery.toLowerCase();
-    if (!q) return jobs;
+
     return jobs.filter((j) => {
+      if(stage!=='All' && statusOf(j)!==stage) return false;
       return (
         (j.title || '').toLowerCase().includes(q) ||
         (j.company || '').toLowerCase().includes(q) ||
         (j.location || '').toLowerCase().includes(q)
       );
     });
-  }, [jobs, adminSearchQuery]);
+  }, [jobs, adminSearchQuery, stage]);
 
   // Reusable theme toggle
   const ThemeToggle = () => (
@@ -330,6 +333,13 @@ export default function AdminPage() {
 
       {tab === 'list' && (
         <div className={styles.listWrap}>
+          <div style={{display:'flex',gap:8,flexWrap:'wrap',marginBottom:16}}>
+            {['All','Open','Closing soon','Expired','Undated','Inactive'].map(label=>
+              <button key={label} type="button" aria-pressed={stage===label} onClick={()=>setStage(label)}
+                style={{padding:'10px 14px',borderRadius:10,border:'1px solid var(--border)',cursor:'pointer',background:stage===label?'#1d4ed8':'var(--bg-muted)',color:stage===label?'white':'var(--text)'}}>
+                {label} · {label==='All'?jobs.length:jobs.filter(j=>statusOf(j)===label).length}
+              </button>)}
+          </div>
           {/* Search: input + explicit Search button — no live filtering */}
           <div className={styles.adminSearchRow}>
             <div className={styles.adminSearchWrap}>
@@ -424,7 +434,7 @@ export default function AdminPage() {
             <Field label="Salary Max (number, yearly)" value={form.salary_max} onChange={(v) => handleChange('salary_max', v)} placeholder="350000" />
             <Field label="Last Date (display)" value={form.last_date} onChange={(v) => handleChange('last_date', v)} placeholder="June 30, 2026" />
             <div className={styles.field}>
-              <label className={styles.label}>Valid Through (date picker — for Google Jobs)</label>
+              <label className={styles.label}>Valid Through (end of day IST) (date picker — for Google Jobs)</label>
               <input className={styles.input} type="date" value={form.valid_through?.slice(0,10) || ''} onChange={(e) => handleChange('valid_through', e.target.value)} />
             </div>
             <div className={styles.fieldFull}>
@@ -436,7 +446,7 @@ export default function AdminPage() {
             <div className={styles.fieldFull}>
               <label className={styles.label}>Category</label>
               <select className={styles.select} value={form.category} onChange={(e) => handleChange('category', e.target.value)}>
-                {['IT','BPO','BFSI','CORE'].map((c) => <option key={c}>{c}</option>)}
+                {['IT','BPO','BFSI','CORE','GOVT','WALKIN'].map((c) => <option key={c}>{c}</option>)}
               </select>
             </div>
             <div className={styles.fieldFull}>

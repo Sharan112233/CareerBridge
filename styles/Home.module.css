@@ -233,3 +233,8 @@
  .discovery { padding:32px 16px 24px; }
  .shortcuts { gap:12px; }
 }
+
+.main .sectionTop { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; }
+.main .filters { display:flex; flex-wrap:wrap; gap:8px; overflow:visible; }
+.main .filterBtn { min-height:40px; white-space:normal; }
+.main .filterBtn[aria-pressed=true] { background:#1d4ed8; color:white; border-color:#1d4ed8; }

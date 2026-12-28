@@ -1,3 +1,4 @@
+import { deadline } from '../../../lib/deadlines';
 // pages/api/admin/jobs.js
 // All job mutations go through here — uses service-role key server-side.
 // Admin-only via iron-session cookie.
@@ -96,9 +97,4 @@ function sanitizeJobPayload(body = {}) {
     is_active: body.is_active === undefined ? true : Boolean(body.is_active),
   };
 }
-function parseDateOrNull(v) {
-  if (!v) return null;
-  const d = new Date(v);
-  if (Number.isNaN(d.getTime())) return null;
-  return d.toISOString();
-}
+function parseDateOrNull(v) { return deadline(v); }

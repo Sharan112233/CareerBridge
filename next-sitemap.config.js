@@ -5,7 +5,7 @@ module.exports = {
   sitemapSize: 5000,
   changefreq: 'daily',
   priority: 0.7,
-  exclude: ['/admin', '/admin/*', '/api/*', '/500', '/saved-jobs'],
+  exclude: ['/admin', '/admin/*', '/api/*', '/500', '/saved-jobs', '/openings.xml'],
 
   // Per-path priority overrides — landing pages get higher priority since
   // they're our main organic-search entry points.
@@ -49,6 +49,7 @@ module.exports = {
   },
 
   robotsTxtOptions: {
+    additionalSitemaps: [(process.env.NEXT_PUBLIC_SITE_URL || 'https://career-bridge-nine-sooty.vercel.app').replace(/\/$/,'')+'/openings.xml'],
     policies: [
       { userAgent: '*', allow: '/' },
       { userAgent: '*', disallow: ['/admin', '/api/'] },

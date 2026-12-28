@@ -1,3 +1,4 @@
+import { openWindow } from '../../lib/deadlines';
 // pages/api/jobs.js
 // Paginated job listing API — used by the home page's client-side pagination.
 
@@ -24,12 +25,16 @@ export default async function handler(req, res) {
       const term = clean(req.query.q);
       const city = clean(req.query.city);
       const start = (Math.max(1,page)-1)*9;
-      let query = supabase.from('jobs').select(LISTING_COLUMNS,{count:'exact'}).eq('is_active',true);
+      let query = supabase.from('jobs').select(LISTING_COLUMNS,{count:'exact'}).eq('is_active',true).or(openWindow());
       if (category) query = query.eq('category',category);
       if (fresher) query = query.eq('is_fresher',true);
+      if (req.query.track === 'Internships') query = query.ilike('job_type','%intern%');
+      if (req.query.track === 'Walk-ins') query = query.or('title.ilike.*walk-in*,title.ilike.*walk in*,title.ilike.*walkin*,tags.cs.{"Walk-in"},tags.cs.{"walk-in"},category.eq.WALKIN');
+      if (req.query.track === 'Closing soon') query = query.lte('valid_through',new Date(Date.now()+604800000).toISOString());
+      if (req.query.track === 'Past 24 hours') query = query.gte('created_at',new Date(Date.now()-86400000).toISOString());
       if (city) query = query.ilike('location','%'+city+'%');
       if (term) query = query.or(['title','company','location','experience','job_type'].map(field=>field+'.ilike.*'+term+'*').join(',')+',tags.cs.{"'+term+'"}');
-      const {data,count,error} = await query.order('created_at',{ascending:false}).order('id').range(start,start+8);
+      const {data,count,error} = await query.order(req.query.track==='Closing soon'?'valid_through':'created_at',{ascending:req.query.track==='Closing soon'}).order('id').range(start,start+8);
       if(error) throw error;
       return res.status(200).json({jobs:data || [],total:count || 0});
     }
@@ -39,7 +44,7 @@ export default async function handler(req, res) {
       let query = supabase
         .from('jobs')
         .select(LISTING_COLUMNS, { count: 'exact' })
-        .eq('is_active', true);
+        .eq('is_active', true).or(openWindow());
 
       if (category) {
         query = query.eq('category', category);
