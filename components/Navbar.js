@@ -16,7 +16,7 @@ export default function Navbar({ search = '', onSearch, searchPlaceholder }) {
         <Link href="/" className={styles.logo}>
           <span className={styles.logoMark}>Career</span>
           <span className={styles.logoAccent}>Bridge</span>
-          <span className={styles.logoDot}>.com</span>
+
         </Link>
 
         {onSearch && (
@@ -39,6 +39,7 @@ export default function Navbar({ search = '', onSearch, searchPlaceholder }) {
           <Link href="/category/it-jobs" className={styles.link}>IT Jobs</Link>
           <Link href="/category/bpo-jobs" className={styles.link}>BPO Jobs</Link>
           <Link href="/fresher-jobs" className={styles.link}>Freshers</Link>
+          <Link href="/saved-jobs" className={styles.link}>Saved</Link>
           <Link href="/blog" className={styles.link}>Blog</Link>
         </div>
 
@@ -73,6 +74,7 @@ export default function Navbar({ search = '', onSearch, searchPlaceholder }) {
   ['IT Jobs', '/category/it-jobs'],
   ['BPO Jobs', '/category/bpo-jobs'],
   ['Freshers', '/fresher-jobs'],
+  ['Saved jobs', '/saved-jobs'],
   ['Blog', '/blog'],
 ].map(([label, href]) => (
             <Link key={label} href={href} className={styles.mobileLink} onClick={() => setMenuOpen(false)}>

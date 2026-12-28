@@ -1,11 +1,11 @@
 /** @type {import('next-sitemap').IConfig} */
 module.exports = {
-  siteUrl: process.env.NEXT_PUBLIC_SITE_URL || 'https://careerbridge.com',
+  siteUrl: process.env.NEXT_PUBLIC_SITE_URL || 'https://career-bridge-nine-sooty.vercel.app',
   generateRobotsTxt: true,
   sitemapSize: 5000,
   changefreq: 'daily',
   priority: 0.7,
-  exclude: ['/admin', '/admin/*', '/api/*', '/500'],
+  exclude: ['/admin', '/admin/*', '/api/*', '/500', '/saved-jobs'],
 
   // Per-path priority overrides — landing pages get higher priority since
   // they're our main organic-search entry points.
@@ -45,7 +45,6 @@ module.exports = {
       loc: path,
       changefreq,
       priority,
-      lastmod: new Date().toISOString(),
     };
   },
 

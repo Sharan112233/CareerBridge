@@ -10,17 +10,17 @@ export default function Footer() {
           <Link href="/" className={styles.logo}>
             <span className={styles.logoMark}>Career</span>
             <span className={styles.logoAccent}>Bridge</span>
-            <span className={styles.logoDot}>.com</span>
+            
           </Link>
           <p className={styles.tagline}>
-            Latest job openings from top companies — updated daily. We redirect you directly to official company career pages.
+            Explore roles across India and keep track of your applications. We redirect you directly to official company career pages.
           </p>
           <div className={styles.social}>
             {[
               { name:'WhatsApp', bg:'#25D366', href: process.env.NEXT_PUBLIC_WHATSAPP_CHANNEL_URL || '#', letter:'W' },
               { name:'Telegram', bg:'#0088CC', href: process.env.NEXT_PUBLIC_TELEGRAM_URL || '#', letter:'T' },
               { name:'Instagram', bg:'#E1306C', href: process.env.NEXT_PUBLIC_INSTAGRAM_URL || '#', letter:'I' },
-            ].map((s) => (
+            ].filter(s=>s.href !== '#').map((s) => (
               <a key={s.name} href={s.href} target="_blank" rel="noopener noreferrer"
                  style={{ background: s.bg }}
                  className={styles.socialBtn}

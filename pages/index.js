@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Head from 'next/head';
-import { useRouter } from 'next/router';
+import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { getJobsPaginated } from '../lib/supabase';
 import { SITE_NAME, SITE_URL, SITE_DESCRIPTION, CATEGORIES_UI } from '../lib/constants';
@@ -23,402 +23,74 @@ const PAGE_SIZE = 9;
 const FETCH_TIMEOUT_MS = 15000;
 
 export default function Home({ initialJobs, totalJobs, companyCount }) {
-  const router = useRouter();
-
-  const [filter, setFilter] = React.useState('All');
-  const [search, setSearch] = React.useState('');
-  const [page, setPage] = React.useState(1);
-  const [loadedPages, setLoadedPages] = React.useState({ 1: initialJobs });
-  const [filteredCache, setFilteredCache] = React.useState({});
-  const [allJobsCache, setAllJobsCache] = React.useState(null);
-  const [searchResults, setSearchResults] = React.useState(null);
-
-  const [isLoading, setIsLoading] = React.useState(false);
-  const [loadError, setLoadError] = React.useState(null);
-
-  const [hydrated, setHydrated] = React.useState(false);
+  const [filter,setFilter] = React.useState('All');
+  const [terms,setTerms] = React.useState({q:'', city:''});
+  const [page,setPage] = React.useState(1);
+  const [attempt,retryCurrentPage] = React.useReducer(n=>n+1,0);
+  const [result,setResult] = React.useState(null);
   const listTopRef = React.useRef(null);
-
-  const inFlightPageRef = React.useRef(null);
-  const inFlightFilterRef = React.useRef(null);
-  const inFlightSearchRef = React.useRef(null);
-
-  const totalPages = Math.max(1, Math.ceil(totalJobs / PAGE_SIZE));
-
-  // Reset filter to 'All' when component mounts (homepage visit)
-  React.useEffect(() => {
-    setFilter('All');
-    setSearch('');
-    setPage(1);
-    setSearchResults(null);
-    setFilteredCache({});
-    setHydrated(true);
-  }, []);
-
-  // Fetch all jobs for search functionality
-  React.useEffect(() => {
-    if (!hydrated) return;
-    if (allJobsCache) return; // Already loaded
-
+  const search = [terms.q,terms.city].filter(Boolean).join(' in ');
+  const key = new URLSearchParams({...terms,page:String(page),category:filter==='IT Jobs'?'IT':filter==='BPO Jobs'?'BPO':'',fresher:String(filter==='Fresher'),mode:'browse'}).toString();
+  const initial = !search && filter==='All' && page===1 && totalJobs>0;
+  const data = initial ? {jobs:initialJobs,total:totalJobs} : result?.key===key ? result : null;
+  const isLoading = !data;
+  const loadError = data?.error;
+  const currentPageJobs = data?.jobs || [];
+  const activeTotalPages = Math.ceil((data?.total || 0)/PAGE_SIZE);
+  React.useEffect(()=>{
+    if(initial) return;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort('timeout'), FETCH_TIMEOUT_MS);
-
-    fetch('/api/jobs?pageSize=10000', { signal: controller.signal })
-      .then((r) => {
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return r.json();
-      })
-      .then((data) => {
-        setAllJobsCache(data.jobs || []);
-      })
-      .catch((err) => {
-        console.error('Failed to load all jobs for search:', err);
-      })
-      .finally(() => {
-        clearTimeout(timer);
-      });
-
-    return () => {
-      clearTimeout(timer);
-      controller.abort('superseded');
-    };
-  }, [hydrated, allJobsCache]);
-
-  // Handle search - search across all jobs
-  React.useEffect(() => {
-    if (!hydrated) return;
-    
-    const q = search.trim().toLowerCase();
-    
-    if (!q) {
-      setSearchResults(null);
-      return;
-    }
-
-    // If we don't have all jobs yet, wait
-    if (!allJobsCache) {
-      setIsLoading(true);
-      return;
-    }
-
-    setIsLoading(true);
-
-    // Search across all jobs
-    setTimeout(() => {
-      const results = allJobsCache.filter((j) => {
-        const matchSearch =
-          (j.title || '').toLowerCase().includes(q) ||
-          (j.company || '').toLowerCase().includes(q) ||
-          (j.location || '').toLowerCase().includes(q) ||
-          (j.tags || []).some((t) => (t || '').toLowerCase().includes(q));
-        
-        // Apply current filter on search results
-        const matchFilter =
-          filter === 'All' ? true :
-          filter === 'IT Jobs' ? j.category === 'IT' :
-          filter === 'BPO Jobs' ? j.category === 'BPO' :
-          filter === 'Fresher' ? Boolean(j.is_fresher) : true;
-        
-        return matchSearch && matchFilter;
-      });
-
-      setSearchResults(results);
-      setPage(1);
-      setIsLoading(false);
-    }, 100);
-  }, [search, allJobsCache, filter, hydrated]);
-
-  // Fetch filtered jobs when filter changes
-  React.useEffect(() => {
-    if (!hydrated) return;
-    if (filter === 'All') {
-      return;
-    }
-    
-    if (filteredCache[filter]) {
-      return;
-    }
-
-    if (inFlightFilterRef.current === filter) {
-      return;
-    }
-
-    inFlightFilterRef.current = filter;
-    setIsLoading(true);
-    setLoadError(null);
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort('timeout'), FETCH_TIMEOUT_MS);
-
-    let cancelled = false;
-
-    let apiUrl = '/api/jobs?pageSize=1000';
-    if (filter === 'IT Jobs') {
-      apiUrl += '&category=IT';
-    } else if (filter === 'BPO Jobs') {
-      apiUrl += '&category=BPO';
-    } else if (filter === 'Fresher') {
-      apiUrl += '&fresher=true';
-    }
-
-    fetch(apiUrl, { signal: controller.signal })
-      .then((r) => {
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return r.json();
-      })
-      .then((data) => {
-        if (cancelled) return;
-        setFilteredCache((prev) => ({ ...prev, [filter]: data.jobs || [] }));
-        setLoadError(null);
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        if (err?.name === 'AbortError') {
-          setLoadError('Request timed out. Please check your connection and try again.');
-        } else {
-          setLoadError('Failed to load jobs. Please try again.');
-        }
-      })
-      .finally(() => {
-        if (cancelled) return;
-        clearTimeout(timer);
-        inFlightFilterRef.current = null;
-        setIsLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-      controller.abort('superseded');
-    };
-  }, [filter, filteredCache, hydrated]);
-
-  // Fetch missing pages on demand for 'All' filter
-  React.useEffect(() => {
-    if (!hydrated) return;
-    if (filter !== 'All') return;
-    if (search) return; // Don't fetch pages when searching
-    if (loadedPages[page]) {
-      setIsLoading(false);
-      setLoadError(null);
-      return;
-    }
-    if (inFlightPageRef.current === page) {
-      return;
-    }
-
-    inFlightPageRef.current = page;
-    setIsLoading(true);
-    setLoadError(null);
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort('timeout'), FETCH_TIMEOUT_MS);
-
-    let cancelled = false;
-
-    fetch(`/api/jobs?page=${page}&pageSize=${PAGE_SIZE}`, { signal: controller.signal })
-      .then((r) => {
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return r.json();
-      })
-      .then((data) => {
-        if (cancelled) return;
-        setLoadedPages((prev) => ({ ...prev, [page]: data.jobs || [] }));
-        setLoadError(null);
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        if (err?.name === 'AbortError') {
-          setLoadError('Request timed out. Please check your connection and try again.');
-        } else {
-          setLoadError('Failed to load jobs. Please try again.');
-        }
-      })
-      .finally(() => {
-        if (cancelled) return;
-        clearTimeout(timer);
-        inFlightPageRef.current = null;
-        setIsLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-      controller.abort('superseded');
-    };
-  }, [page, loadedPages, hydrated, filter, search]);
-
-  // Get the current jobs based on filter and search
-  const allFilteredJobs = React.useMemo(() => {
-    // If searching, return search results
-    if (search && searchResults) {
-      return searchResults;
-    }
-
-    // If filter is active, return filtered cache
-    if (filter !== 'All') {
-      return filteredCache[filter] || [];
-    }
-
-    // Default: return current page jobs
-    return loadedPages[page] || [];
-  }, [filter, loadedPages, page, filteredCache, search, searchResults]);
-
-  // Paginate the jobs
-  const filteredTotalPages = (search && searchResults) || filter !== 'All'
-    ? Math.ceil(allFilteredJobs.length / PAGE_SIZE)
-    : totalPages;
-  
-  const currentPageJobs = (search && searchResults) || filter !== 'All'
-    ? allFilteredJobs.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
-    : allFilteredJobs;
-
-  // Reset page when filter or search changes
-  React.useEffect(() => {
-    if (!hydrated) return;
-    setPage(1);
-    if ((search || filter !== 'All') && listTopRef.current) {
-      listTopRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  }, [filter, search, hydrated]);
-
-  const goToPage = (p) => {
-    const maxPages = (search && searchResults) || filter !== 'All' ? filteredTotalPages : totalPages;
-    if (p < 1 || p > maxPages) return;
-    setPage(p);
-    if (listTopRef.current) {
-      listTopRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  };
-
-  const retryCurrentPage = () => {
-    if (filter === 'All' && !search) {
-      setLoadedPages((prev) => {
-        const copy = { ...prev };
-        delete copy[page];
-        return copy;
-      });
-    } else if (filter !== 'All') {
-      setFilteredCache((prev) => {
-        const copy = { ...prev };
-        delete copy[filter];
-        return copy;
-      });
-    }
-  };
-
-  const activeTotalPages = (search && searchResults) || filter !== 'All' ? filteredTotalPages : totalPages;
-
+    const timer = setTimeout(()=>controller.abort(), FETCH_TIMEOUT_MS);
+    let active=true;
+    fetch('/api/jobs?'+key,{signal:controller.signal})
+      .then(r=>{if(!r.ok) throw Error(); return r.json();})
+      .then(payload=>{if(active) setResult({...payload,key});})
+      .catch(()=>{if(active) setResult({key,error:'Could not load jobs. Please try again.'});})
+      .finally(()=>clearTimeout(timer));
+    return ()=>{ active=false; clearTimeout(timer); controller.abort(); };
+  },[key,initial,attempt]);
+  function goToPage(n){
+    setPage(n);
+    listTopRef.current?.scrollIntoView({block:'start'});
+  }
   return (
     <Layout>
       <Head>
-        <title>{`${SITE_NAME} – ${SITE_DESCRIPTION}`}</title>
+        <title>Jobs in India for Freshers and Experienced Candidates | {SITE_NAME}</title>
         <meta name="description" content={SITE_DESCRIPTION} />
-        <meta property="og:type" content="website" />
-        <meta property="og:title" content={`${SITE_NAME} – ${SITE_DESCRIPTION}`} />
+        <meta property="og:title" content="Find jobs in India | CareerBridge" />
         <meta property="og:description" content={SITE_DESCRIPTION} />
+        <meta property="og:type" content="website" />
         <link rel="canonical" href={SITE_URL} />
       </Head>
-
-      <Navbar search={search} onSearch={setSearch} />
-
-      <section className={styles.hero}>
-        <div className={styles.heroInner}>
-          <div className={styles.heroContent}>
-            <h1 className={styles.heroTitle}>
-              Find Your Dream Job Today
-            </h1>
-            <p className={styles.heroSub}>
-              Browse job openings from TCS, Infosys, Wipro, Accenture, and 50+ companies. We update listings every day. Apply directly on the official company website — 100% free, no signup needed.
-            </p>
-            <div className={styles.heroStats}>
-              <div className={styles.stat}>
-                <div className={styles.statIcon}>
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/>
-                    <polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/>
-                  </svg>
-                </div>
-                <div className={styles.statContent}>
-                  <span className={styles.statNum}>{String(totalJobs ?? 0)}+</span>
-                  <span className={styles.statLabel}>Active Jobs</span>
-                </div>
-              </div>
-              <div className={styles.stat}>
-                <div className={styles.statIcon}>
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>
-                  </svg>
-                </div>
-                <div className={styles.statContent}>
-                  <span className={styles.statNum}>{String(companyCount ?? 0)}+</span>
-                  <span className={styles.statLabel}>Companies</span>
-                </div>
-              </div>
-              <div className={styles.stat}>
-                <div className={styles.statIcon}>
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path d="M10 2v20M21 12H3M16 4.586A7.002 7.002 0 0119.414 8M4.586 16A7.002 7.002 0 018 19.414"/>
-                  </svg>
-                </div>
-                <div className={styles.statContent}>
-                  <span className={styles.statNum}>Daily</span>
-                  <span className={styles.statLabel}>Updates</span>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div className={styles.heroIllustration}>
-            <svg width="500" height="400" viewBox="0 0 500 400" fill="none" xmlns="http://www.w3.org/2000/svg">
-              {/* Browser Window */}
-              <rect x="50" y="40" width="280" height="200" rx="12" fill="var(--bg-elevated)" stroke="var(--border)" strokeWidth="2"/>
-              <rect x="50" y="40" width="280" height="30" rx="12" fill="var(--bg-muted)"/>
-              <circle cx="68" cy="55" r="4" fill="#DC2626"/>
-              <circle cx="82" cy="55" r="4" fill="#FBBF24"/>
-              <circle cx="96" cy="55" r="4" fill="#16A34A"/>
-              {/* Browser content */}
-              <circle cx="90" cy="100" r="8" fill="var(--text-soft)" opacity="0.3"/>
-              <rect x="110" y="92" width="180" height="8" rx="4" fill="var(--text-soft)" opacity="0.3"/>
-              <rect x="110" y="105" width="120" height="6" rx="3" fill="var(--bg-muted)"/>
-              <circle cx="90" cy="140" r="8" fill="var(--text-soft)" opacity="0.3"/>
-              <rect x="110" y="132" width="180" height="8" rx="4" fill="var(--text-soft)" opacity="0.3"/>
-              <rect x="110" y="145" width="140" height="6" rx="3" fill="var(--bg-muted)"/>
-              <circle cx="90" cy="180" r="8" fill="var(--text-soft)" opacity="0.3"/>
-              <rect x="110" y="172" width="180" height="8" rx="4" fill="var(--text-soft)" opacity="0.3"/>
-              <rect x="110" y="185" width="100" height="6" rx="3" fill="var(--bg-muted)"/>
-              {/* Person sitting */}
-              <ellipse cx="400" cy="360" rx="60" ry="12" fill="var(--text-soft)" opacity="0.2"/>
-              {/* Chair */}
-              <path d="M350 280 L350 360 M370 280 L370 360 M340 360 L380 360 M340 280 L380 280 Q390 260 390 240 L390 200 M340 200 L390 200" stroke="var(--text)" strokeWidth="3" fill="none"/>
-              {/* Person body */}
-              <circle cx="380" cy="160" r="22" fill="#FEE2E2" stroke="var(--text)" strokeWidth="2"/>
-              <path d="M380 182 L380 250" stroke="var(--text)" strokeWidth="3"/>
-              <path d="M380 200 L350 230" stroke="var(--text)" strokeWidth="3"/>
-              <path d="M380 200 L410 220" stroke="var(--text)" strokeWidth="3"/>
-              <path d="M380 250 L360 300" stroke="var(--text)" strokeWidth="3"/>
-              <path d="M380 250 L400 300" stroke="var(--text)" strokeWidth="3"/>
-              {/* Laptop */}
-              <rect x="370" y="215" width="60" height="40" rx="2" fill="#1F2937" stroke="var(--text)" strokeWidth="2"/>
-              <rect x="365" y="255" width="70" height="3" fill="#374151"/>
-              {/* Plant */}
-              <ellipse cx="120" cy="300" rx="20" ry="8" fill="var(--text-soft)" opacity="0.3"/>
-              <path d="M120 300 L120 270 M115 280 Q110 275 108 270 M125 280 Q130 275 132 270 M115 285 Q108 282 105 278 M125 285 Q132 282 135 278" stroke="#16A34A" strokeWidth="2" fill="none"/>
-            </svg>
-          </div>
+      <Navbar />
+      <section className={styles.discovery}>
+        <h1>Find your next role in India</h1>
+        <p>Search openings, save your shortlist and apply on the employer’s website.</p>
+        <form role="search" onSubmit={e=>{
+          e.preventDefault();
+          const values=new FormData(e.currentTarget);
+          setTerms({q:values.get('q').trim(), city:values.get('city').trim()});
+          goToPage(1);
+        }} onReset={()=>{setTerms({q:'',city:''});setFilter('All');setPage(1);}}>
+          <label>Role, company or skill<input name="q" maxLength={80} placeholder="Data analyst, Wipro, SQL" /></label>
+          <label>Location<input name="city" maxLength={60} placeholder="Bengaluru" /></label>
+          <button type="submit">Search jobs</button>
+          <button type="reset">Clear</button>
+        </form>
+        <div className={styles.shortcuts}>
+          <Link href="/fresher-jobs">Fresher jobs →</Link>
+          <Link href="/saved-jobs">Track applications →</Link>
+          <Link href="/blog">Career guides →</Link>
         </div>
       </section>
-
-      <div className={styles.adWrap}>
-        <AdBanner slot="leaderboard" />
-      </div>
-
       <main className={styles.main}>
-        <RecentlyViewedJobs />
+
 
         <div ref={listTopRef} className={styles.sectionTop}>
           <h2 className={styles.sectionTitle}>
             {search 
-              ? `${allFilteredJobs.length} result${allFilteredJobs.length === 1 ? '' : 's'} for "${search}"`
+              ? `${(data?.total || 0)} result${(data?.total || 0) === 1 ? '' : 's'} for "${search}"`
               : 'Latest Job Openings'
             }
           </h2>
@@ -427,7 +99,7 @@ export default function Home({ initialJobs, totalJobs, companyCount }) {
               <button
                 key={c}
                 className={`${styles.filterBtn} ${filter === c ? styles.filterActive : ''}`}
-                onClick={() => setFilter(c)}
+                aria-pressed={filter===c} onClick={() => {setFilter(c);setPage(1);}}
               >
                 {c}
               </button>
@@ -442,7 +114,7 @@ export default function Home({ initialJobs, totalJobs, companyCount }) {
             <p style={{ marginBottom: 12 }}>{loadError}</p>
             <button
               type="button"
-              onClick={retryCurrentPage}
+              onClick={()=>{setResult(null);retryCurrentPage();}}
               className={styles.filterBtn}
               style={{ padding: '8px 18px' }}
             >
@@ -509,9 +181,10 @@ export default function Home({ initialJobs, totalJobs, companyCount }) {
         )}
 
         <div className={styles.adBottom}><AdBanner slot="rectangle" /></div>
+        <RecentlyViewedJobs />
       </main>
 
-      <section className={styles.waCta}>
+      {process.env.NEXT_PUBLIC_WHATSAPP_CHANNEL_URL && <section className={styles.waCta}>
         <div className={styles.waCtaInner}>
           <div>
             <h3 className={styles.waTitle}>📲 Get Job Alerts on WhatsApp</h3>
@@ -521,7 +194,7 @@ export default function Home({ initialJobs, totalJobs, companyCount }) {
             Join WhatsApp Channel →
           </a>
         </div>
-      </section>
+      </section>}
 
       <Footer />
     </Layout>
