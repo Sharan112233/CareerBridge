@@ -6,16 +6,16 @@ import { getJobsByCategory } from '../../lib/supabase';
 import { CATEGORY_SLUG_MAP, SITE_NAME } from '../../lib/constants';
 
 export default function CategorySlug({ slug, label, jobs }) {
-  const heading = `Latest ${label} 2026`;
-  const description = `Browse all active ${label.toLowerCase()} openings — updated daily. Apply directly on the official company career page. 100% free, no signup required.`;
+  const heading = `Latest ${label}`;
+  const description = `Browse all active ${label.toLowerCase()} openings. Apply directly on the official company career page. 100% free, no signup required.`;
 
   return (
     <CategoryLandingPage
-      title={`${label} – Latest Openings 2026`}
+      title={`${label} – Latest Openings`}
       heading={heading}
       description={description}
       canonicalPath={`/category/${slug}`}
-      metaDescription={`Find the latest ${label.toLowerCase()} from TCS, Infosys, Wipro, and 50+ companies. ${SITE_NAME} updates listings daily.`}
+      metaDescription={`Find the latest ${label.toLowerCase()} on ${SITE_NAME}. Check eligibility, deadlines and application links.`}
       jobs={jobs}
       categoryType={label}
       breadcrumbs={[

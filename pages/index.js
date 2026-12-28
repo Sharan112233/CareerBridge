@@ -30,7 +30,7 @@ export default function Home({ initialJobs, totalJobs, companyCount }) {
   const [result,setResult] = React.useState(null);
   const listTopRef = React.useRef(null);
   const search = [terms.q,terms.city].filter(Boolean).join(' in ');
-  const key = new URLSearchParams({...terms,page:String(page),category:filter==='IT Jobs'?'IT':filter==='BPO Jobs'?'BPO':'',fresher:String(filter==='Fresher'),mode:'browse'}).toString();
+  const key = new URLSearchParams({...terms,page:String(page),track:filter,category:filter==='Government'?'GOVT':filter==='IT Jobs'?'IT':filter==='BPO Jobs'?'BPO':'',fresher:String(filter==='Fresher'),mode:'browse'}).toString();
   const initial = !search && filter==='All' && page===1 && totalJobs>0;
   const data = initial ? {jobs:initialJobs,total:totalJobs} : result?.key===key ? result : null;
   const isLoading = !data;
@@ -79,6 +79,8 @@ export default function Home({ initialJobs, totalJobs, companyCount }) {
           <button type="reset">Clear</button>
         </form>
         <div className={styles.shortcuts}>
+          <Link href="/category/government-jobs">Government jobs →</Link>
+          <Link href="/category/walk-ins">Walk-in interviews →</Link>
           <Link href="/fresher-jobs">Fresher jobs →</Link>
           <Link href="/saved-jobs">Track applications →</Link>
           <Link href="/blog">Career guides →</Link>
@@ -91,7 +93,7 @@ export default function Home({ initialJobs, totalJobs, companyCount }) {
           <h2 className={styles.sectionTitle}>
             {search 
               ? `${(data?.total || 0)} result${(data?.total || 0) === 1 ? '' : 's'} for "${search}"`
-              : 'Latest Job Openings'
+              : filter==='All' ? 'Latest job openings' : filter
             }
           </h2>
           <div className={styles.filters}>
@@ -107,6 +109,10 @@ export default function Home({ initialJobs, totalJobs, companyCount }) {
           </div>
         </div>
 
+        {filter !== 'All' && <p style={{marginBottom:18}} aria-live="polite">
+          {isLoading ? 'Updating…' : loadError ? '' : (data?.total || 0)+' matching jobs'}
+          {' · '}<button className={styles.filterBtn} onClick={()=>{setFilter('All'); setPage(1);}}>Clear category</button>
+        </p>}
         {isLoading ? (
           <Spinner size="large" label={search ? 'Searching...' : filter !== 'All' ? `Loading ${filter}...` : `Loading page ${page}…`} />
         ) : loadError ? (

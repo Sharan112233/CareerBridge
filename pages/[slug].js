@@ -1,10 +1,11 @@
+import { useSavedJobs, toggleSaved } from '../lib/savedJobs';
 // pages/[slug].js — Job Detail Page
 
 import React from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { getAllSlugs, getJobBySlug, getAllJobs } from '../lib/supabase';
+import { getJobBySlug, getAllJobsListing } from '../lib/supabase';
 import { SITE_NAME, SITE_URL, RESERVED_SLUGS } from '../lib/constants';
 import Layout from '../components/Layout';
 import Navbar from '../components/Navbar';
@@ -30,7 +31,17 @@ const INTERVIEW_QUESTIONS = [
 // Keep this in sync with NEW_BADGE_DAYS in components/JobCard.js
 const NEW_BADGE_DAYS = 3;
 
-export default function JobDetail({ job, relatedJobs, cleanDescription, jobLd, breadcrumbLd, faqLd, isExpired }) {
+export default function JobDetail({ job, relatedJobs, cleanDescription, jobLd, breadcrumbLd, faqLd, isExpired: expiredAtRender }) {
+  const saved = useSavedJobs()?.some(item => item.slug === job?.slug);
+  const [saveError,setSaveError] = React.useState(false);
+  const [closed,setClosed] = React.useState(false);
+  const isExpired = expiredAtRender || closed;
+  React.useEffect(()=>{
+    const check = () => setClosed(Boolean(job?.valid_through && Date.parse(job.valid_through)<=Date.now()));
+    check();
+    const id = setInterval(check,30000);
+    return ()=>clearInterval(id);
+  },[job?.valid_through]);
   const router = useRouter();
   const [applying, setApplying] = React.useState(false);
 
@@ -86,12 +97,10 @@ export default function JobDetail({ job, relatedJobs, cleanDescription, jobLd, b
   }
 
   const handleApply = () => {
-    if (isExpired) return;
+    if (isExpired || Date.parse(job.valid_through)<=Date.now()) { setClosed(true); return; }
     setApplying(true);
-    setTimeout(() => {
-      window.open(job.apply_url, '_blank', 'noopener,noreferrer');
-      setApplying(false);
-    }, 500);
+    window.open(job.apply_url, '_blank', 'noopener,noreferrer');
+    setTimeout(()=>setApplying(false),500);
   };
 
   // Format both dates the same way for consistency: "26 Apr 2026"
@@ -100,7 +109,7 @@ export default function JobDetail({ job, relatedJobs, cleanDescription, jobLd, b
     if (!input) return null;
     const d = new Date(input);
     if (Number.isNaN(d.getTime())) return null;
-    return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+    return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone:'Asia/Kolkata' });
   };
 
   // "Listed on" — always present (created_at is always set on a real job)
@@ -139,7 +148,7 @@ export default function JobDetail({ job, relatedJobs, cleanDescription, jobLd, b
         <meta property="og:type" content="article" />
         <meta property="og:url" content={jobUrl} />
         <link rel="canonical" href={jobUrl} />
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jobLd) }} />
+        {isExpired ? <meta name="robots" content="noindex" /> : <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jobLd) }} />}
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }} />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqLd) }} />
       </Head>
@@ -383,6 +392,14 @@ export default function JobDetail({ job, relatedJobs, cleanDescription, jobLd, b
 
           <div className={styles.sideCard}>
             <div className={styles.sideTitle}>Share This Job</div>
+            <div style={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:16,margin:'18px 0'}}>
+              {!isExpired && <button type="button" aria-pressed={!!saved} onClick={()=>setSaveError(!toggleSaved(job))}
+                style={{background:'var(--bg-muted)',color:'var(--text)',padding:'12px 18px',border:'1px solid var(--border)',borderRadius:10,cursor:'pointer'}}>
+                {saved ? '✓ Saved · Remove' : 'Save job'}
+              </button>}
+              <Link href="/saved-jobs">Track applications →</Link>
+              {saveError && <span role="alert">Check browser storage and try again.</span>}
+            </div>
             <ShareButtons url={jobUrl} title={job.title} company={job.company} location={job.location} salary={job.salary} />
           </div>
         </aside>
@@ -414,11 +431,11 @@ function buildBigTitle(job) {
 }
 
 function categoryToSlug(cat) {
-  const map = { IT: 'it-jobs', BPO: 'bpo-jobs', BFSI: 'bfsi-jobs', CORE: 'core-jobs' };
+  const map = { IT: 'it-jobs', BPO: 'bpo-jobs', BFSI: 'bfsi-jobs', GOVT: 'government-jobs', WALKIN: 'walk-ins', CORE: 'core-jobs' };
   return map[cat] || 'it-jobs';
 }
 function categoryLabel(cat) {
-  const map = { IT: 'IT Jobs', BPO: 'BPO Jobs', BFSI: 'Banking & Finance Jobs', CORE: 'Core Jobs' };
+  const map = { IT: 'IT Jobs', BPO: 'BPO Jobs', BFSI: 'Banking & Finance Jobs', GOVT: 'Government Jobs', WALKIN: 'Walk-in Interviews', CORE: 'Core Jobs' };
   return map[cat] || 'Jobs';
 }
 
@@ -536,19 +553,17 @@ function splitItems(text) {
 }
 
 export async function getStaticPaths() {
-  const slugs = await getAllSlugs();
-  // Filter out anything that would collide with reserved routes
-  const safe = slugs.filter((s) => !RESERVED_SLUGS.has(s));
-  return { paths: safe.map((slug) => ({ params: { slug } })), fallback: 'blocking' };
+  return { paths: [], fallback: 'blocking' };
 }
+
 export async function getStaticProps({ params }) {
   // HARD GUARD: if someone hits a reserved slug, return 404 — don't look it up.
   if (RESERVED_SLUGS.has(params.slug)) {
     return { notFound: true };
   }
 
-   const [job, allJobs] = await Promise.all([getJobBySlug(params.slug), getAllJobs()]);
-  if (!job) return { notFound: true };
+   const [job, allJobs] = await Promise.all([getJobBySlug(params.slug), getAllJobsListing()]);
+  if (!job) return { notFound: true, revalidate: 60 };
 
   const jobTags = Array.isArray(job.tags) ? job.tags : [];
 const related = allJobs
@@ -583,6 +598,6 @@ const cleanDescription = (job.description || '')
       faqLd: buildFaqLd(job, faqs),
       isExpired,
     },
-    revalidate: 300,
+    revalidate: 60,
   };
 }

@@ -87,6 +87,8 @@ function JobCard({ job }) {
         </div>
       )}
 
+      {job.valid_through && Number.isFinite(Date.parse(job.valid_through)) &&
+        <p style={{fontSize:13,marginBottom:10,color:'var(--text-soft)'}}>Apply by {new Date(job.valid_through).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Kolkata'})}</p>}
       <div className={styles.footer}>
         <span className={styles.posted}>🕐 {daysAgoLabel(job.created_at)}</span>
         <button type="button" className={styles.save} aria-pressed={!!saved}
