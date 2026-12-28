@@ -1,4 +1,5 @@
 // components/JobCard.js
+import { useSavedJobs, toggleSaved } from '../lib/savedJobs';
 import React from 'react';
 import Link from 'next/link';
 import styles from '../styles/JobCard.module.css';
@@ -23,6 +24,8 @@ function daysAgoLabel(dateStr) {
 }
 
 function JobCard({ job }) {
+  const saved = useSavedJobs()?.some(item => item.slug === job?.slug);
+  const [error, setError] = React.useState(false);
   if (!job || !job.slug) return null;
 
   const company = job.company || 'Company';
@@ -30,7 +33,7 @@ function JobCard({ job }) {
   const isNew = ageDays !== null && ageDays <= NEW_BADGE_DAYS;
 
   return (
-    <Link href={`/${job.slug}`} className={styles.card}>
+    <article className={styles.card}>
       <div className={styles.top}>
         {/* Logo: real SVG if we have one, colored letter box if not.
             48px matches the existing .logo class size. */}
@@ -86,14 +89,19 @@ function JobCard({ job }) {
 
       <div className={styles.footer}>
         <span className={styles.posted}>🕐 {daysAgoLabel(job.created_at)}</span>
-        <span className={styles.viewBtn}>View & Apply →</span>
+        <button type="button" className={styles.save} aria-pressed={!!saved}
+          aria-label={'Save ' + job.title + ' at ' + company}
+          onClick={() => setError(!toggleSaved(job))}>
+          <svg aria-hidden="true" width="15" height="17" viewBox="0 0 16 18" fill={saved ? 'currentColor' : 'none'}>
+            <path d="M2 1h12v15L8 12l-6 4Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"/>
+          </svg>
+          {saved ? 'Saved' : 'Save'}
+        </button>
+        <Link href={`/${job.slug}`} className={styles.viewBtn} aria-label={'View ' + job.title + ' at ' + company}>View &amp; Apply →</Link>
       </div>
-    </Link>
+      {error && <p role="alert">Couldn’t update saved jobs. Check browser storage.</p>}
+    </article>
   );
 }
 
-// React.memo skips re-render when props are shallow-equal.
-// Typing in the search box re-renders the parent, but JobCards stay stable.
-export default React.memo(JobCard, (prev, next) => {
-  return prev.job?.id === next.job?.id;
-});
+export default React.memo(JobCard);

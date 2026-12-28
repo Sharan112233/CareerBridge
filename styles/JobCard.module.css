@@ -82,3 +82,9 @@
     font-weight: 700;
   }
 }
+.card { isolation: isolate; }
+.footer { flex-flow: row wrap; align-items: center; gap: 8px; }
+.viewBtn::after { content: ''; position: absolute; inset: 0; }
+.viewBtn:focus-visible::after { outline: 2px solid var(--accent); border-radius: 12px; }
+.save { display: inline-flex; align-items: center; gap: 5px; position: relative; z-index: 1; margin-left: auto; background: transparent; border: 1px solid var(--border); border-radius: 8px; padding: 0 10px; min-height: 40px; color: var(--text-soft); font: inherit; font-size: 13px; cursor: pointer; }
+.save:hover, .save[aria-pressed="true"] { color: var(--accent); border-color: currentColor; }
