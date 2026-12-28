@@ -2,16 +2,14 @@
 // Paginated job listing API — used by the home page's client-side pagination.
 
 import { getJobsPaginated, supabase, LISTING_COLUMNS } from '../../lib/supabase';
-import { rateLimit } from '../../lib/rateLimit';
+import { rateLimit, getClientIp } from '../../lib/rateLimit';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  try {
-    await rateLimit(req, res);
-  } catch {
+  if (!rateLimit('jobs:' + getClientIp(req), 120, 60000)) {
     return res.status(429).json({ error: 'Too many requests' });
   }
 
@@ -20,6 +18,21 @@ export default async function handler(req, res) {
     const pageSize = parseInt(req.query.pageSize, 10) || 9;
     const category = req.query.category; // 'IT' or 'BPO'
     const fresher = req.query.fresher === 'true';
+
+    if (req.query.mode === 'browse') {
+      const clean = value => String(value || '').slice(0,80).replace(/[^\p{L}\p{N} +#-]/gu,' ').trim();
+      const term = clean(req.query.q);
+      const city = clean(req.query.city);
+      const start = (Math.max(1,page)-1)*9;
+      let query = supabase.from('jobs').select(LISTING_COLUMNS,{count:'exact'}).eq('is_active',true);
+      if (category) query = query.eq('category',category);
+      if (fresher) query = query.eq('is_fresher',true);
+      if (city) query = query.ilike('location','%'+city+'%');
+      if (term) query = query.or(['title','company','location','experience','job_type'].map(field=>field+'.ilike.*'+term+'*').join(',')+',tags.cs.{"'+term+'"}');
+      const {data,count,error} = await query.order('created_at',{ascending:false}).order('id').range(start,start+8);
+      if(error) throw error;
+      return res.status(200).json({jobs:data || [],total:count || 0});
+    }
 
     // If category or fresher filter is specified, fetch filtered jobs
     if (category || fresher) {
